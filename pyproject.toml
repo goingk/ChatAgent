@@ -1,0 +1,30 @@
+[project]
+name = "chatagent"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+requires-python = ">=3.11, <3.12"
+dependencies = [
+    "tenacity",
+    "pywin32",
+    "pyperclip",
+    "pillow",
+    "psutil",
+    "colorama",
+    "comtypes",
+    "uiautomation>=2.0.29",
+    "langchian>=0.2.5",
+]
+
+[dependency-groups]
+dev = [
+    "jupyter>=1.1.1",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["wechat_utils.wxauto*"]
+
+[build-system]
+requires = ["setuptools>=61.0", "wheel"]
+build-backend = "setuptools.build_meta"

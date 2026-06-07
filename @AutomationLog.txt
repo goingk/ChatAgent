@@ -1,0 +1,11 @@
+2026-06-07 12:04:04.214 wechat_client.py[73] get_message_image -> Find Control Timeout(10s): {Name: '消息'}
+2026-06-07 12:05:51.240 wechat_client.py[73] get_message_image -> Find Control Timeout(10s): {Name: '消息'}
+2026-06-07 12:08:24.433 wechat_client.py[73] get_message_image -> Find Control Timeout(10s): {Name: '消息'}
+2026-06-07 12:20:38.050 wechat_client.py[132] <module> -> Find Control Timeout(10s): {Name: '聊天信息', ControlType: WindowControl}
+2026-06-07 12:20:55.961 wechat_client.py[132] <module> -> Find Control Timeout(10s): {Name: '聊天信息', ControlType: WindowControl}
+2026-06-07 12:21:36.798 wechat_client.py[133] <module> -> Find Control Timeout(10s): {Name: '聊天信息', ControlType: WindowControl}
+2026-06-07 12:22:06.012 wechat_client.py[133] <module> -> Find Control Timeout(10s): {Name: '聊天信息', ControlType: WindowControl}
+2026-06-07 12:32:44.307 wechat_client.py[133] <module> -> Find Control Timeout(10s): {Name: '文件传输助手'}
+2026-06-07 12:50:20.258 wechat_client.py[139] <module> -> Find Control Timeout(10s): {AutomationId: 'search_item_function_文件传输助手'}
+2026-06-07 13:20:50.447 wechat_client.py[80] _search_control -> Find Control Timeout(10s): {Name: '与丫丫的聊天记录'}
+2026-06-07 13:21:18.810 wechat_client.py[80] _search_control -> Find Control Timeout(10s): {Name: '与“丫丫”的聊天记录'}
