@@ -1,17 +1,11 @@
+import os
 import win32gui
 import uiautomation as uia
 from src.chat_client.base.client import base_client
 
 class WeChat(base_client):
-
-    def __init__(self, window_title: str = '微信'):
-        self.current_control = dict()
-        self.HWND = win32gui.FindWindow(None, window_title)
-        self.UiaAPI = uia.WindowControl(NativeWindowHandle=self.HWND, searchDepth=1)
-        self._show()
-        self._init_control()
-
 #------------------------------------- Private Methods -------------------------------------
+
     def _init_control(self):
         self._search_control(self.UiaAPI)
         necessary_controls = ["会话", "搜索", "导航", "最小化", "最大化"]
@@ -28,7 +22,7 @@ class WeChat(base_client):
         except Exception as e:
             print(f"未找到组件，错误原因: {e}")
             
-    def _find_chat_window(self):
+    def _find_window(self):
         self._show()
         self._clear_contral()
         find_flag = False
@@ -65,15 +59,13 @@ class WeChat(base_client):
             self.history_button = self.UiaAPI.Control(Name="聊天记录")
         except Exception as e:
             print(f"未找到消息组件，错误原因: {e}")
-
-    
+   
     def _get_history(self):
         if self.history_button is None:
             print("当前未聚焦某一会话，无法获取历史消息。")
             return
         self.history_button.Click()
-        
-    
+
 #------------------------------------- Private Methods -------------------------------------
 
     def get_message_image(self):
@@ -81,13 +73,25 @@ class WeChat(base_client):
             print("当前未聚焦某一会话，无法获取消息图片。")
             return
         self.message.CaptureToImage(f'message_pic/message{self.chat_obj}.png')
+    
+    def send_image(self, obj:str, image_path: str | None = None):
+        self.chat_obj = obj
+        if image_path and os.path.exists(image_path):   
+            self.copy_image_to_clipboard(image_path)
+            self._find_window()
+            uia.SendKeys('{Ctrl}v', waitTime=0.5)
+            uia.SendKeys('{Enter}', waitTime=0.5)
+    
+    def send_text(self, obj:str, text: str):
+        self.chat_obj = obj
+        self._find_window()
+        uia.SendKeys(text, waitTime=0.5)
+        uia.SendKeys('{Enter}', waitTime=0.5)
 
-
-
-
+#-------------------------------------------------------------------------------------------
 if __name__ == "__main__":
-    wechat = WeChat()
-    wechat.locate_chat("丫丫")
+    wechat = WeChat("微信")
+    # wechat.locate_chat("丫丫")
     wechat._get_history()
     HWND = win32gui.FindWindow(None, '与“丫丫”的聊天记录')
     UiaAPI = uia.WindowControl(NativeWindowHandle=HWND, searchDepth=1)

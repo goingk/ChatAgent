@@ -9,3 +9,4 @@
 2026-06-07 12:50:20.258 wechat_client.py[139] <module> -> Find Control Timeout(10s): {AutomationId: 'search_item_function_文件传输助手'}
 2026-06-07 13:20:50.447 wechat_client.py[80] _search_control -> Find Control Timeout(10s): {Name: '与丫丫的聊天记录'}
 2026-06-07 13:21:18.810 wechat_client.py[80] _search_control -> Find Control Timeout(10s): {Name: '与“丫丫”的聊天记录'}
+2026-06-10 17:34:21.439 client.py[26] <module> -> Find Control Timeout(10s): {Name: '聊天记录'}

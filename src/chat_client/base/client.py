@@ -1,4 +1,3 @@
-import os
 import win32gui
 import uiautomation as uia
 import io
@@ -21,19 +20,10 @@ class base_client(ABC):
         raise NotImplementedError("子类必须实现 _init_control 方法来初始化组件。")
     
     @abstractmethod
-    def _find_chat_window(self):
-        raise NotImplementedError("子类必须实现 _find_chat_window 方法来定位聊天窗口。")
-    
-    @abstractmethod
-    def _get_history(self):
-        raise NotImplementedError("子类必须实现 _get_history 方法来获取聊天记录。")
-
-    @abstractmethod
-    def get_message_image(self):
-        raise NotImplementedError("子类必须实现 get_message_image 方法来获取消息图片。")
+    def _find_window(self):
+        raise NotImplementedError("子类必须实现 _find_window 方法来定位窗口。")
 
 #------------------------------------- abstract Methods -------------------------------------
-
     def _clear_contral(self):
         self.current_control.clear()
 
@@ -43,7 +33,8 @@ class base_client(ABC):
         win32gui.SetWindowPos(self.HWND, -2, 0, 0, 0, 0, 3)
         self.UiaAPI.SwitchToThisWindow()
 
-    def _search_control(self, core_container: Control, deep_search: bool = False) -> dict | None:
+    def _search_control(self, core_container: Control | None = None, deep_search: bool = False) -> dict | None:
+        core_container = core_container if core_container else self.UiaAPI
         children = core_container.GetChildren()
         if not children:
             return
@@ -57,22 +48,6 @@ class base_client(ABC):
             # print(f"Name: '{c.Name}' | 坐标: {c.BoundingRectangle}")
 
         return self.current_control
-    
-    def locate_chat(self, chat_obj: str):
-        self.chat_obj = chat_obj
-        self._find_chat_window()
-    
-    def send_image(self, obj:str, image_path: str | None = None):
-        if image_path and os.path.exists(image_path):   
-            self.copy_image_to_clipboard(image_path)
-            self.locate_chat(obj)
-            uia.SendKeys('{Ctrl}v', waitTime=0.5)
-            uia.SendKeys('{Enter}', waitTime=0.5)
-    
-    def send_text(self, obj:str, text: str):
-        self.locate_chat(obj)
-        uia.SendKeys(text, waitTime=0.5)
-        uia.SendKeys('{Enter}', waitTime=0.5)
 
     @staticmethod
     def copy_image_to_clipboard(image_path):
