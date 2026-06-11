@@ -7,6 +7,7 @@ class history_manager(base_client):
 
     def _init_control(self):
         self.conservation_history_control = self.UiaAPI.Control(Name="聊天记录")
+        self.minimize_button = self.UiaAPI.Control(Name="最小化")
         self.detial_list = []
         self.content_list = []
         self.message_list = []

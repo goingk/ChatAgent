@@ -1,10 +1,14 @@
 import win32gui
 import uiautomation as uia
 import io
+import os
+import cv2
 import win32clipboard
 from PIL import Image
 from uiautomation import Control
 from abc import ABC, abstractmethod
+from pypinyin import lazy_pinyin
+
 
 class base_client(ABC):
     def __init__(self, window_title: str):
@@ -78,3 +82,53 @@ class base_client(ABC):
 
         except Exception as e:
             print(f"复制失败，错误原因: {e}")
+
+    @staticmethod
+    def remove_solid_background(image_path: str, output_path: str, white_threshold: int=240):
+        img = cv2.imread(image_path)
+        if img is None:
+            print("图片读取失败，请检查路径。")
+            return
+        gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+        _, thresh = cv2.threshold(gray, white_threshold, 255, cv2.THRESH_BINARY_INV)
+        contours, _ = cv2.findContours(thresh, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+        if contours:
+            largest_contour = max(contours, key=cv2.contourArea)
+            x, y, w, h = cv2.boundingRect(largest_contour)
+            cropped_img = img[y:y+h, x:x+w]
+            cv2.imwrite(output_path, cropped_img)
+            print(f"成功切除头像与底色！核心区域大小: {w}x{h}，已保存至: {output_path}")
+        else:
+            print("未能在图中识别出任何独立区块。")
+
+    @staticmethod
+    def _get_control_location(control: uia.Control) -> tuple:
+        assert isinstance(control, uia.Control), "参数必须是 uia.Control 类型"
+        location_str = str(control).split("Rect: (")[-1].split(")")[0].split(",")
+        return tuple(int(v.strip()) for v in location_str)
+    
+    @staticmethod
+    def capture_bbox(bbox: tuple, save_path: str) -> bool:
+        """按屏幕坐标截图并保存为 PNG。"""
+        try:
+            from PIL import ImageGrab
+
+            img = ImageGrab.grab(bbox=bbox, all_screens=True)
+            os.makedirs(os.path.dirname(save_path), exist_ok=True)
+            img.save(save_path, "PNG")
+            return True
+        except Exception as e:
+            print(f"截图失败: {e}")
+            return False
+        
+    @staticmethod
+    def translate_to_pinyin(text: str) -> str:
+        """将中文文本转换为拼音，非中文部分保持不变。"""
+        result = []
+        for char in text:
+            if '\u4e00' <= char <= '\u9fff':  # 判断是否为中文字符
+                pinyin = lazy_pinyin(char)[0]  # 获取拼音
+                result.append(pinyin)
+            else:
+                result.append(char)  # 非中文字符直接添加
+        return ''.join(result)

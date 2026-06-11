@@ -14,6 +14,8 @@ dependencies = [
     "comtypes",
     "uiautomation>=2.0.29",
     "langchain>=0.2.5",
+    "opencv-python>=4.13.0.92",
+    "pypinyin>=0.55.0",
 ]
 
 [dependency-groups]
