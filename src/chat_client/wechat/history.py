@@ -9,6 +9,7 @@ class history_manager(base_client):
         self.conservation_history_control = self.UiaAPI.Control(Name="聊天记录")
         self.detial_list = []
         self.content_list = []
+        self.message_list = []
     
     def _find_window(self):
         self._show()
@@ -16,7 +17,11 @@ class history_manager(base_client):
     def _get_history(self): 
         self._show()
         for c in self.conservation_history_control.GetChildren():
-            CLASS_MAP = {"ChatBubbleReferItemView": "image", "ChatTextItemView": "text", "SearchUniqueSubtypeCellView": "other"}
+            CLASS_MAP = {
+                "ChatBubbleReferItemView": "image",
+                "ChatTextItemView": "text",
+                "SearchUniqueSubtypeCellView": "other"
+            }
             message = c.Name.split(' ')
             message_type = CLASS_MAP.get(c.ClassName, "unknown")
             content, date, time = ' '.join(message[:-2]).strip(), message[-2], message[-1]

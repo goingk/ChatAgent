@@ -2,6 +2,7 @@ import os
 import win32gui
 import uiautomation as uia
 from src.chat_client.base.client import base_client
+from src.chat_client.wechat.history import history_manager
 
 class WeChat(base_client):
 #------------------------------------- Private Methods -------------------------------------
@@ -19,18 +20,18 @@ class WeChat(base_client):
             self.maximize_button = self.UiaAPI.Control(Name="最大化")
             self.message = self.UiaAPI.Control(Name="消息") if "消息" in self.current_control.keys() else None
             self.history_button = self.UiaAPI.Control(Name="聊天记录") if "聊天记录" in self.current_control.keys() else None
+            self.history_manager_instance = dict()
         except Exception as e:
             print(f"未找到组件，错误原因: {e}")
             
     def _find_window(self):
         self._show()
-        self._clear_contral()
         find_flag = False
         for c in self.session.GetChildren():
             # AutomationId 形如 session_item_xxx
             if self.chat_obj == c.AutomationId.split('_')[-1]:
                 print(f"当前会话栏存在: {self.chat_obj}")
-                self._search_control(self.UiaAPI)
+                self.search_control(self.UiaAPI)
                 if "消息" not in self.current_control.keys() or self.chat_obj not in self.current_control.keys():
                     c.Click()
                     print(f"点击会话栏: {self.chat_obj}")
@@ -43,7 +44,7 @@ class WeChat(base_client):
             print(f"当前会话栏不存在: {self.chat_obj}，正在搜索...")
             uia.SendKeys('{Ctrl}f', waitTime=0.5)
             uia.SendKeys(self.chat_obj, waitTime=0.5)
-            self._search_control(self.UiaAPI, deep_search=True)
+            self.search_control(self.UiaAPI, deep_search=True)
             if "功能" in self.current_control.keys():
                 obj_control = self.UiaAPI.Control(AutomationId=f'search_item_function_{self.chat_obj}')
                 obj_control.Click(waitTime=0.5)
@@ -51,9 +52,11 @@ class WeChat(base_client):
                 uia.SendKeys('{Enter}', waitTime=0.5)
             print(f"搜索完成: {self.chat_obj}")
 
+        # 点击会话后重新扫描 UI，确保获取到对话框内的组件
+        self.search_control(self.UiaAPI)
         message_controls = ["消息", "聊天记录"]
         if not all(control in self.current_control.keys() for control in message_controls):
-            raise ValueError(f"未找到必要组件，请检查微信版本是否发生变化。必要组件包括: {message_controls}")   
+            raise ValueError(f"未找到必要组件，请检查微信版本是否发生变化。必要组件包括: {message_controls}")
         try:
             self.message = self.UiaAPI.Control(Name="消息")
             self.history_button = self.UiaAPI.Control(Name="聊天记录")
@@ -65,18 +68,21 @@ class WeChat(base_client):
             print("当前未聚焦某一会话，无法获取历史消息。")
             return
         self.history_button.Click()
-
+        self.history_manager_instance[self.chat_obj] = history_manager(f"与“{self.chat_obj}”的聊天记录")
+    
 #------------------------------------- Private Methods -------------------------------------
 
-    def get_message_image(self):
+    def get_conservation_image(self, obj:str):
+        self.chat_obj = obj
+        self._find_window()
         if self.message is None:
             print("当前未聚焦某一会话，无法获取消息图片。")
             return
-        self.message.CaptureToImage(f'message_pic/message{self.chat_obj}.png')
+        self.message.CaptureToImage(f'conservation/{self.chat_obj}.png')
     
-    def send_image(self, obj:str, image_path: str | None = None):
+    def send_image(self, obj:str, image_path: str):
         self.chat_obj = obj
-        if image_path and os.path.exists(image_path):   
+        if os.path.exists(image_path):   
             self.copy_image_to_clipboard(image_path)
             self._find_window()
             uia.SendKeys('{Ctrl}v', waitTime=0.5)
@@ -91,15 +97,6 @@ class WeChat(base_client):
 #-------------------------------------------------------------------------------------------
 if __name__ == "__main__":
     wechat = WeChat("微信")
-    # wechat.locate_chat("丫丫")
-    wechat._get_history()
-    HWND = win32gui.FindWindow(None, '与“丫丫”的聊天记录')
-    UiaAPI = uia.WindowControl(NativeWindowHandle=HWND, searchDepth=1)
-    a = UiaAPI.Control(Name="聊天记录")
-    wechat._clear_contral()
-    wechat._search_control(a)
-    print(wechat.current_control.keys())
-    
-
-    
-    
+    wechat.get_conservation_image("丫丫")
+    wechat.search_control(wechat.message)
+    print(wechat.current_control)

@@ -24,9 +24,6 @@ class base_client(ABC):
         raise NotImplementedError("子类必须实现 _find_window 方法来定位窗口。")
 
 #------------------------------------- abstract Methods -------------------------------------
-    def _clear_contral(self):
-        self.current_control.clear()
-
     def _show(self):
         win32gui.ShowWindow(self.HWND, 1)
         win32gui.SetWindowPos(self.HWND, -1, 0, 0, 0, 0, 3)
@@ -34,6 +31,7 @@ class base_client(ABC):
         self.UiaAPI.SwitchToThisWindow()
 
     def _search_control(self, core_container: Control | None = None, deep_search: bool = False) -> dict | None:
+        """使用前应该先调用 _show 方法确保窗口处于可见状态，否则可能无法正确获取组件信息。"""
         core_container = core_container if core_container else self.UiaAPI
         children = core_container.GetChildren()
         if not children:
@@ -45,9 +43,14 @@ class base_client(ABC):
             elif c.Name == "":
                 self._search_control(c)
             self.current_control[c.Name] = c if c.Name != "" else None
-            # print(f"Name: '{c.Name}' | 坐标: {c.BoundingRectangle}")
+            # print(f"Name: '{c.Name}' | 坐标: {c.BoundingRectangle}") if c.Name != "" else None
 
         return self.current_control
+
+    def search_control(self, core_container: Control | None = None, deep_search: bool = False) -> dict | None:
+        """公开方法，调用前会先清空当前组件列表，确保获取到的组件信息是最新的。"""
+        self.current_control.clear()
+        return self._search_control(core_container, deep_search)
 
     @staticmethod
     def copy_image_to_clipboard(image_path):
