@@ -1,13 +1,23 @@
 import os
 import uuid
 import time
-import win32gui
+import re
 import uiautomation as uia
 from src.chat_client.base.client import base_client
 from src.chat_client.wechat.history import history_manager
 from src.chat_client.wechat.dedup import ImageDedupManager
-from src.agent.config.settings import CONSERVATION_BASE_DIR
-from typing import Dict
+from src.chat_client.config.settings import CONSERVATION_BASE_DIR, MESSAGE_CLASS_MAP
+from typing import Dict, List
+from uiautomation import Control
+
+def speaker_partition(image_path: str | None = None) -> tuple[str, str]:
+    pass
+
+def emojis2text(image: str) -> str:
+    pass
+
+def build_sharegpt_message(message_list: List[str], speaker_partition) -> dict:
+    pass
 
 class WeChat(base_client):
 #------------------------------------- Private Methods -------------------------------------
@@ -25,8 +35,11 @@ class WeChat(base_client):
             self.maximize_button = self.UiaAPI.Control(Name="最大化")
             self.message = self.UiaAPI.Control(Name="消息") if "消息" in self.current_control.keys() else None
             self.history_button = self.UiaAPI.Control(Name="聊天记录") if "聊天记录" in self.current_control.keys() else None
-            self.history_manager_instance: Dict[str, history_manager] = {}
+            
             self.image_dedup = ImageDedupManager(base_dir=CONSERVATION_BASE_DIR)
+            self.conservation_instance: Dict[str, dict] = {}
+            self.history_manager_instance: Dict[str, history_manager] = {}
+
         except Exception as e:
             print(f"未找到组件，错误原因: {e}")
             
@@ -72,47 +85,91 @@ class WeChat(base_client):
             return
         self.history_button.Click()
         self.history_manager_instance[self.obj] = history_manager(f"与“{self.obj}”的聊天记录")
+        print(f"已打开历史消息窗口: 与“{self.obj}”的聊天记录")
     
     def _init_obj(self, obj:str):
         self.obj = obj
-        self.obj_pinyin = self.translate_to_pinyin(obj)
+        self.obj_pinyin = self._translate_to_pinyin(obj)
+
+    def _save_image(self, control: Control) -> str | None:
+        """当且仅当成功切除头像与底色后才会返回图片名，否则返回 None。"""
+        image_name = None
+        image_id = str(uuid.uuid4())
+        location = self._get_control_location(control)
+        loc_width = location[2] - location[0]
+        raw_path = f"{CONSERVATION_BASE_DIR}/{self.obj_pinyin}/{image_id}_raw.png"
+        clean_path = f"{CONSERVATION_BASE_DIR}/{self.obj_pinyin}/{image_id}.png"
+        if self._capture_bbox(location, raw_path):
+            if self.remove_solid_background(raw_path, clean_path, loc_width):
+                os.remove(raw_path)
+                image_name = self.image_dedup.dedup(clean_path, self.obj_pinyin)
+        return image_name
+    
+    def _init_message_window(self, obj: str) -> bool:
+        self._init_obj(obj)
+        self._find_window()
+        if self.message is None:
+            print("当前未聚焦某一会话")
+            return False
+        self.message.Click()
+        return True
+    
+    def _get_message_image(self, obj: str) -> str | None:
+        if self._init_message_window(obj) and self.message:
+            timestamp = time.strftime("%Y%m%d%H%M%S", time.localtime())
+            self.message.CaptureToImage(f'{CONSERVATION_BASE_DIR}/{self.obj_pinyin}/{timestamp}.png')
+            print(f"已截图消息区域，保存至: {CONSERVATION_BASE_DIR}/{self.obj_pinyin}/{timestamp}.png")
+            return f'{CONSERVATION_BASE_DIR}/{self.obj_pinyin}/{timestamp}.png'
+        return None
+
+    def _get_message_list(self, obj: str) -> List[str]:
+        message_list_raw = []
+        if self._init_message_window(obj) and self.message:
+            for c in self.message.GetChildren():
+                message_class = MESSAGE_CLASS_MAP.get(c.ClassName, "other")
+                if message_class != "other":
+                    content = c.Name.strip().split("\n引用")[0]
+                    content = self._save_image(c) if message_class == "vision" else content
+                    message_list_raw.append(content) if content else None
+        return message_list_raw
+    
+    @staticmethod
+    def _merge_consecutive_messages(messages: List[Dict], separator: str = "\n") -> List[Dict]:
+        """合并连续相同 role 的消息，保证列表中 role 严格交替出现。"""
+        if not messages:
+            return []
+
+        merged = []
+        for msg in messages:
+            if merged and merged[-1]["role"] == msg["role"]:
+                merged[-1]["content"] += separator + msg["content"]
+            else:
+                merged.append({"role": msg["role"], "content": msg["content"]})
+        
+        return merged
+    
 
 #------------------------------------- Private Methods -------------------------------------
 
-    def get_conservation_image(self, obj: str):
-        self._init_obj(obj)
-        self._find_window()
-        if self.message is None:
-            print("当前未聚焦某一会话，无法获取消息图片。")
-            return
-        timestamp = time.strftime("%Y%m%d%H%M%S", time.localtime())
-        self.message.CaptureToImage(f'{CONSERVATION_BASE_DIR}/{self.obj_pinyin}/{timestamp}.png')
+    def init_conservation(self, obj: str) -> dict | None:
+        print(f"当前会话 '{obj}' 正在初始化...")
+        message_list_analyzed = []
+        message_list_raw = self._get_message_list(obj)
+        image_path = self._get_message_image(obj)
+        partition_result = speaker_partition(image_path)
+        for content in message_list_raw:
+            content = emojis2text(content) if content.endswith(".png") else content
+            message_list_analyzed.append(content)
+        sharegpt_message = build_sharegpt_message(message_list_analyzed, partition_result)
+        self.conservation_instance[obj] = sharegpt_message
 
-    def get_message_list(self, obj: str):
-        self._init_obj(obj)
-        self._find_window()
-        if self.message is None:
-            print("当前未聚焦某一会话，无法获取消息列表。")
-            return
-        if self.history_manager_instance.get(self.obj) is None:
-            self._get_history()
-            self.history_manager_instance[self.obj].minimize_button.Click(waitTime=0.5)
-        for c in self.message.GetChildren():
-            if c.ClassName != "mmui::ChatItemView":
-                content = c.Name.strip().split("\n引用")[0]
-                if c.ClassName == "mmui::ChatBubbleReferItemView":
-                    image_id = str(uuid.uuid4())
-                    location = self._get_control_location(c)
-                    raw_path = f"{CONSERVATION_BASE_DIR}/{self.obj_pinyin}/{image_id}_raw.png"
-                    clean_path = f"{CONSERVATION_BASE_DIR}/{self.obj_pinyin}/{image_id}.png"
-                    if self.capture_bbox(location, raw_path):
-                        self.remove_solid_background(raw_path, clean_path)
-                        dedup_path = clean_path if os.path.exists(clean_path) else raw_path
-                        content = self.image_dedup.dedup(dedup_path, self.obj_pinyin)
-                        if os.path.exists(raw_path) and os.path.exists(clean_path):
-                            os.remove(raw_path)
-                self.history_manager_instance[self.obj].message_list.append(content)
-    
+    def updata_conservation(self, obj: str, updata_message: List[dict]):
+        if self.conservation_instance.get(obj, None) is None:
+            self.init_conservation(obj)
+        
+        self.conservation_instance[obj].get("messages", []).extend(updata_message)
+
+
     def send_image(self, obj: str, image_path: str):
         self._init_obj(obj)
         if os.path.exists(image_path):   
@@ -126,9 +183,20 @@ class WeChat(base_client):
         self._find_window()
         uia.SendKeys(text, waitTime=0.5)
         uia.SendKeys('{Enter}', waitTime=0.5)
+    
+    def polling_check(self, obj: str, interval: int = 5):
+        self._show()
+        self.obj_session = self.session.Control(AutomationId=f"session_item_{obj}")
+        pattern = r'\[\d+条\]'
+        while True:
+            if re.search(pattern, self.obj_session.Name):
+                break
+            time.sleep(interval)
 
 #-------------------------------------------------------------------------------------------
 if __name__ == "__main__":
     wechat = WeChat("微信")
-    wechat.get_message_list("丫丫")
-    print(wechat.history_manager_instance["丫丫"].message_list)
+    # wechat.search_control(wechat.session)
+    # print(wechat.session.GetChildren()[0].Name)
+    a = wechat._get_message_list("丫丫")
+    print(a)

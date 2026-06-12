@@ -36,6 +36,7 @@ class ImageDedupManager:
 
         if file_hash in hash_map:
             os.remove(filepath)
+            print(f"图片已存在，删除重复文件: {filepath}，返回已记录文件名: {hash_map[file_hash]}")
             return hash_map[file_hash]
 
         # 新图：使用文件自身的 basename 作为记录名

@@ -7,10 +7,8 @@ QWEN_BASE_URL = os.getenv("QWEN_BASE_URL")
 CHAT_MODEL = os.getenv("CHAT_MODEL", "openai:qwen3.7-plus")
 CHAT_TEMPERATURE = float(os.getenv("TEMPERATURE", 1.0))
 
-IMAGE_MODEL = os.getenv("IMAGE_MODEL", "openai:qwen3.7-flash")
+IMAGE_MODEL = os.getenv("IMAGE_MODEL", "openai:qwen3.6-flash")
 IMAGE_TEMPERATURE = float(os.getenv("IMAGE_TEMPERATURE", 1.0))
-
-CONSERVATION_BASE_DIR = os.getenv("CONSERVATION_BASE_DIR", "conservation")
 
 extra_body_path = os.path.join(os.path.dirname(__file__), "extra_body.json")
 with open(extra_body_path, "r") as f:

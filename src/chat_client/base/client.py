@@ -12,6 +12,7 @@ from pypinyin import lazy_pinyin
 
 class base_client(ABC):
     def __init__(self, window_title: str):
+        self.window_title = window_title
         self.current_control = dict()
         self.HWND = win32gui.FindWindow(None, window_title)
         self.UiaAPI = uia.WindowControl(NativeWindowHandle=self.HWND, searchDepth=1)
@@ -35,7 +36,6 @@ class base_client(ABC):
         self.UiaAPI.SwitchToThisWindow()
 
     def _search_control(self, core_container: Control | None = None, deep_search: bool = False) -> dict | None:
-        """使用前应该先调用 _show 方法确保窗口处于可见状态，否则可能无法正确获取组件信息。"""
         core_container = core_container if core_container else self.UiaAPI
         children = core_container.GetChildren()
         if not children:
@@ -46,7 +46,7 @@ class base_client(ABC):
                 self._search_control(c, deep_search=True)
             elif c.Name == "":
                 self._search_control(c)
-            self.current_control[c.Name] = c if c.Name != "" else None
+            self.current_control[c.Name] = c if c.Name != '' else None
             # print(f"Name: '{c.Name}' | 坐标: {c.BoundingRectangle}") if c.Name != "" else None
 
         return self.current_control
@@ -84,22 +84,30 @@ class base_client(ABC):
             print(f"复制失败，错误原因: {e}")
 
     @staticmethod
-    def remove_solid_background(image_path: str, output_path: str, white_threshold: int=240):
+    def remove_solid_background(image_path: str, output_path: str, loc_width: int=0, white_threshold: int=249) -> bool:
         img = cv2.imread(image_path)
         if img is None:
             print("图片读取失败，请检查路径。")
-            return
+            return False
         gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
         _, thresh = cv2.threshold(gray, white_threshold, 255, cv2.THRESH_BINARY_INV)
-        contours, _ = cv2.findContours(thresh, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+        kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (20, 20))
+        closed = cv2.morphologyEx(thresh, cv2.MORPH_CLOSE, kernel)
+        contours, _ = cv2.findContours(closed, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
         if contours:
             largest_contour = max(contours, key=cv2.contourArea)
             x, y, w, h = cv2.boundingRect(largest_contour)
+            if loc_width > 0 and w >= loc_width:
+                print(f"裁剪后宽度({w})未小于原始宽度({loc_width})，丢弃图片{image_path}。")
+                os.remove(image_path)
+                return False
             cropped_img = img[y:y+h, x:x+w]
             cv2.imwrite(output_path, cropped_img)
             print(f"成功切除头像与底色！核心区域大小: {w}x{h}，已保存至: {output_path}")
+            return True
         else:
             print("未能在图中识别出任何独立区块。")
+            return False
 
     @staticmethod
     def _get_control_location(control: uia.Control) -> tuple:
@@ -108,7 +116,7 @@ class base_client(ABC):
         return tuple(int(v.strip()) for v in location_str)
     
     @staticmethod
-    def capture_bbox(bbox: tuple, save_path: str) -> bool:
+    def _capture_bbox(bbox: tuple, save_path: str) -> bool:
         """按屏幕坐标截图并保存为 PNG。"""
         try:
             from PIL import ImageGrab
@@ -122,7 +130,7 @@ class base_client(ABC):
             return False
         
     @staticmethod
-    def translate_to_pinyin(text: str) -> str:
+    def _translate_to_pinyin(text: str) -> str:
         """将中文文本转换为拼音，非中文部分保持不变。"""
         result = []
         for char in text:

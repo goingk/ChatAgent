@@ -1,0 +1,9 @@
+from src.agent.config import settings as agent_settings
+from src.chat_client.config import settings as chat_settings
+from src.chat_client.wechat.client import WeChat
+from src.agent.model.factory import ModelFactory
+
+class InstanceManager:
+    def __init__(self) -> None:
+        wechat = WeChat("微信")
+        model_factory = ModelFactory()
