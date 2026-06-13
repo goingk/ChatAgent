@@ -1,20 +1,21 @@
 from src.chat_client.wechat.client import WeChat
 from src.agent.model.factory import ModelFactory
-from src.agent import image_agent, speaker_partition, emojis2text
+from src.agent import emojis_agent, extract_agent, extract_speaking, emojis2text
 from typing import Dict, List
 
 class manager:
     def __init__(self) -> None:
         self.wechat = WeChat("微信")
         self.model_factory = ModelFactory()
-        self.image_agent = image_agent
+        self.image_agent = emojis_agent
+        self.extract_agent = extract_agent
 
     def init_conservation(self, obj: str) -> dict | None:
         print(f"当前会话 '{obj}' 正在初始化...")
         message_list_analyzed = []
         message_list_raw = self.wechat.get_message_list(obj)
         image_path = self.wechat.get_message_image(obj)
-        partition_result = speaker_partition(image_path)
+        partition_result = extract_speaking(image_path)
         for content in message_list_raw:
             content = emojis2text(content) if content.endswith(".png") else content
             message_list_analyzed.append(content)
