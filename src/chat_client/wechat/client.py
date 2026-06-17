@@ -7,7 +7,7 @@ from src.chat_client.base.client import base_client
 from src.chat_client.wechat.history import history_manager
 from src.chat_client.wechat.dedup import ImageDedupManager
 from src.chat_client.config.settings import CONSERVATION_BASE_DIR, MESSAGE_CLASS_MAP
-from typing import Dict, List
+from typing import Dict, List, Any
 from uiautomation import Control
 
 
@@ -29,7 +29,7 @@ class WeChat(base_client):
             self.history_button = self.UiaAPI.Control(Name="聊天记录") if "聊天记录" in self.current_control.keys() else None
             
             self.image_dedup = ImageDedupManager(base_dir=CONSERVATION_BASE_DIR)
-            self.conservation_instance: Dict[str, dict] = {}
+            self.conservation_instance: Dict[str, List[Dict[str, Any]]] = {}
             self.history_manager_instance: Dict[str, history_manager] = {}
 
         except Exception as e:
@@ -110,10 +110,9 @@ class WeChat(base_client):
 
     def get_message_image(self, obj: str) -> str | None:
         if self._init_message_window(obj) and self.message:
-            timestamp = time.strftime("%Y%m%d%H%M%S", time.localtime())
-            self.message.CaptureToImage(f'{CONSERVATION_BASE_DIR}/{self.obj_pinyin}/{timestamp}.png')
-            print(f"已截图消息区域，保存至: {CONSERVATION_BASE_DIR}/{self.obj_pinyin}/{timestamp}.png")
-            return f'{CONSERVATION_BASE_DIR}/{self.obj_pinyin}/{timestamp}.png'
+            self.message.CaptureToImage(f'{CONSERVATION_BASE_DIR}/{self.obj_pinyin}/shot.png')
+            print(f"已截图消息区域，保存至: {CONSERVATION_BASE_DIR}/{self.obj_pinyin}/shot.png")
+            return f'{CONSERVATION_BASE_DIR}/{self.obj_pinyin}/shot.png'
         return None
 
     def get_message_list(self, obj: str) -> List[str]:
