@@ -25,3 +25,8 @@ emojis_settings_body = ModelSettings(
     temperature=IMAGE_TEMPERATURE,
     reasoning=Reasoning(effort="none"),
 )
+
+extract_settings_body = ModelSettings(
+    temperature=IMAGE_TEMPERATURE,
+    reasoning=Reasoning(effort="none"),
+)

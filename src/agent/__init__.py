@@ -1,12 +1,11 @@
 import base64
 import os
 from typing import List, Literal
-from pydantic import BaseModel
-from agents import Agent, Runner, RunResult
+from agents import Agent, Runner
 from agents.items import TResponseInputItem
-from openai.types.responses import EasyInputMessageParam, ResponseInputMessageContentListParam, ResponseInputTextParam, ResponseInputImageParam
+from openai.types.responses import EasyInputMessageParam, ResponseInputTextParam, ResponseInputImageParam
 
-from src.agent.model.factory import ModelFactory
+from src.agent.factory import ModelFactory, ExtractOutput
 from src.agent.config import settings as agent_settings
 
 
@@ -17,12 +16,6 @@ MIME_MAP = {
     ".gif": "image/gif",
     ".webp": "image/webp",
 }
-
-
-class ExtractOutput(BaseModel):
-    """Structured output for the extract_agent — a list of extracted strings."""
-    items: list[str]
-
 
 model_factory = ModelFactory()
 
@@ -37,6 +30,7 @@ extract_agent = Agent(
     name="extract_agent",
     instructions=agent_settings.EXTRACT_PROMPT,
     model=model_factory.image_model,
+    model_settings=agent_settings.extract_settings_body,
     output_type=ExtractOutput,
 )
 
@@ -65,8 +59,7 @@ def text_message(text: str, role: Literal["user", "assistant"] = "user") -> TRes
         content=[ResponseInputTextParam(type="input_text", text=text)],
     )
 
-
-async def extract_speaking(image_path: str | None = None) -> List[str]:
+async def extract_speaking(image_path: str | None = None) -> ExtractOutput:
     """Extract speaker content from chat screenshot.
 
     NOTE: Uses emojis_agent (not extract_agent). This preserves the original
@@ -74,13 +67,17 @@ async def extract_speaking(image_path: str | None = None) -> List[str]:
     """
     if image_path is None:
         print("未找到图片，无法解析")
-        return []
+        return ExtractOutput(items=[])
 
-    b64, mime = _load_image(image_path)
-    msg = vision_message("抽取对方的发言", b64, mime)
-    result = await Runner.run(extract_agent, [msg])
+    try:
+        b64, mime = _load_image(image_path)
+        msg = vision_message("抽取对方的发言", b64, mime)
+        result = await Runner.run(extract_agent, [msg])
+        os.remove(image_path)
+    except Exception as e:
+        print(f"处理图片时出错: {e}")
+        return ExtractOutput(items=[])
     return result.final_output
-
 
 async def emojis2text(image_path: str | None = None) -> str:
     """Interpret an emoji/sticker image and return its meaning as text."""
@@ -88,7 +85,11 @@ async def emojis2text(image_path: str | None = None) -> str:
         print("未找到图片，无法解析")
         return ""
 
-    b64, mime = _load_image(image_path)
-    msg = vision_message("分析这个表情包", b64, mime)
-    result = await Runner.run(emojis_agent, [msg])
+    try:
+        b64, mime = _load_image(image_path)
+        msg = vision_message("分析这个表情包", b64, mime)
+        result = await Runner.run(emojis_agent, [msg])
+    except Exception as e:
+        print(f"处理图片时出错: {e}")
+        return ""
     return result.final_output
