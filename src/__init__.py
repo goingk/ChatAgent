@@ -19,8 +19,6 @@ class workflow:
         message_list_raw = self.wechat.get_message_list(obj)
         image_path = self.wechat.get_message_image(obj)
         partition_result = await extract_speaking(image_path)
-        print(f"原始消息列表: {message_list_raw}")
-        print(f"分割结果: {partition_result}")
         prefix = client_settings.CONSERVATION_BASE_DIR + '/' + self.wechat.obj_pinyin + '/'
         for content in message_list_raw:
             content = await emojis2text(prefix+content) if content.endswith(".png") else content
