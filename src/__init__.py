@@ -1,9 +1,9 @@
-from typing import Dict, List, Any
+from typing import Dict, List
 
 from src.chat_client.wechat.client import WeChat
-from src.agent.factory.model import ModelFactory
+from src.agent.factory import ModelFactory, ExtractMessage
 from src.agent import emojis_agent, extract_agent, extract_speaking, emojis2text, text_message
-from src.chat_client.config import settings as client_settings
+from openai.types.responses import EasyInputMessageParam, ResponseInputTextParam
 
 
 class workflow:
@@ -15,35 +15,30 @@ class workflow:
 
     async def init_conservation(self, obj: str) -> dict | None:
         print(f"当前会话 '{obj}' 正在初始化...")
-        message_list_analyzed = []
         message_list_raw = self.wechat.get_message_list(obj)
         image_path = self.wechat.get_message_image(obj)
-        partition_result = await extract_speaking(image_path)
-        prefix = client_settings.CONSERVATION_BASE_DIR + '/' + self.wechat.obj_pinyin + '/'
-        for content in message_list_raw:
-            content = await emojis2text(prefix+content) if content.endswith(".png") else content
-            message_list_analyzed.append(content)
+        extract_result = await extract_speaking(message_list_raw, image_path)
+        final_messages = self._build_init_input_message(extract_result.items)
+        self.wechat.conservation_instance[obj] = final_messages
 
-        input_messages = self.build_init_input_message(message_list_analyzed, partition_result.items)
-        self.wechat.conservation_instance[obj] = input_messages
-
-    async def updata_conservation(self, obj: str, updata_message: List[dict]):
+    async def updata_conservation(self, obj: str, updata_message: List[EasyInputMessageParam]) -> None:
         if self.wechat.conservation_instance.get(obj, None) is None:
             await self.init_conservation(obj)
         
         self.wechat.conservation_instance[obj].extend(updata_message)
 
-    def build_init_input_message(self, message_list: List[str], speaker_partition: List[str]) -> List[Dict[str, Any]]:
-        """构建符合 OpenAI 格式的消息列表，包含文本和图片内容。"""
-        input_messages = []
-        for msg in message_list:
-            if msg in speaker_partition:
-                input_messages.append(text_message(msg))
-            else:
-                input_messages.append(text_message(msg, role="assistant"))
-        print(input_messages)
-        return self._merge_consecutive_messages(input_messages)
-
+    def _build_init_input_message(self, extract_result: List[ExtractMessage]) -> List[EasyInputMessageParam]:
+        """构建原生 OpenAI 格式的消息列表"""
+        input_message = []
+        for msg in extract_result:
+            role = msg.role
+            text = msg.content[0]['text']
+            input_message.append(EasyInputMessageParam(
+                role=role,
+                content=[ResponseInputTextParam(type="input_text", text=text)]
+            ))
+        return input_message
+        
     @staticmethod
     def _merge_consecutive_messages(messages: List[Dict], separator: str = "\n") -> List[Dict]:
         """合并连续相同 role 的消息，保证列表中 role 严格交替出现。"""

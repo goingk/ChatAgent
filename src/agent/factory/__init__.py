@@ -1,4 +1,7 @@
-from .schema import ExtractOutput
+from .schema import ExtractOutput, ExtractMessage 
 from .model import ModelFactory
 
-__all__ = ["ExtractOutput", "ModelFactory"]
+__all__ = [
+    "ExtractOutput", "ExtractMessage",
+    "ModelFactory"
+    ]

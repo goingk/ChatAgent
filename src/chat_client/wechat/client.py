@@ -3,12 +3,14 @@ import uuid
 import time
 import re
 import uiautomation as uia
+from typing import Dict, List
+from uiautomation import Control
 from src.chat_client.base.client import base_client
 from src.chat_client.wechat.history import history_manager
 from src.chat_client.wechat.dedup import ImageDedupManager
 from src.chat_client.config.settings import CONSERVATION_BASE_DIR, MESSAGE_CLASS_MAP
-from typing import Dict, List, Any
-from uiautomation import Control
+from openai.types.responses import EasyInputMessageParam
+
 
 
 class WeChat(base_client):
@@ -29,7 +31,7 @@ class WeChat(base_client):
             self.history_button = self.UiaAPI.Control(Name="聊天记录") if "聊天记录" in self.current_control.keys() else None
             
             self.image_dedup = ImageDedupManager(base_dir=CONSERVATION_BASE_DIR)
-            self.conservation_instance: Dict[str, List[Dict[str, Any]]] = {}
+            self.conservation_instance: Dict[str, List[EasyInputMessageParam]] = {}
             self.history_manager_instance: Dict[str, history_manager] = {}
 
         except Exception as e:

@@ -5,7 +5,7 @@ from agents import Agent, Runner
 from agents.items import TResponseInputItem
 from openai.types.responses import EasyInputMessageParam, ResponseInputTextParam, ResponseInputImageParam
 
-from src.agent.factory import ModelFactory, ExtractOutput
+from src.agent.factory import ModelFactory, ExtractOutput, ExtractMessage
 from src.agent.config import settings as agent_settings
 
 
@@ -59,7 +59,7 @@ def text_message(text: str, role: Literal["user", "assistant"] = "user") -> TRes
         content=[ResponseInputTextParam(type="input_text", text=text)],
     )
 
-async def extract_speaking(image_path: str | None = None) -> ExtractOutput:
+async def extract_speaking(raw_msg_list:list, image_path: str | None) -> ExtractOutput:
     """Extract speaker content from chat screenshot.
 
     NOTE: Uses emojis_agent (not extract_agent). This preserves the original
@@ -71,9 +71,9 @@ async def extract_speaking(image_path: str | None = None) -> ExtractOutput:
 
     try:
         b64, mime = _load_image(image_path)
-        msg = vision_message("抽取对方的发言", b64, mime)
+        msg = vision_message(f"抽取对方的发\n{raw_msg_list}", b64, mime)
         result = await Runner.run(extract_agent, [msg])
-        os.remove(image_path)
+        # os.remove(image_path)
     except Exception as e:
         print(f"处理图片时出错: {e}")
         return ExtractOutput(items=[])
