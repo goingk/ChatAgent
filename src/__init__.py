@@ -18,7 +18,8 @@ class workflow:
         message_list_raw = self.wechat.get_message_list(obj)
         image_path = self.wechat.get_message_image(obj)
         extract_result = await extract_speaking(message_list_raw, image_path)
-        final_messages = self._build_init_input_message(extract_result.items)
+        merged_messages = self._merge_consecutive_messages(extract_result.items)
+        final_messages = self._build_sdk_message(merged_messages)
         self.wechat.conservation_instance[obj] = final_messages
 
     async def updata_conservation(self, obj: str, updata_message: List[EasyInputMessageParam]) -> None:
@@ -27,7 +28,7 @@ class workflow:
         
         self.wechat.conservation_instance[obj].extend(updata_message)
 
-    def _build_init_input_message(self, extract_result: List[ExtractMessage]) -> List[EasyInputMessageParam]:
+    def _build_sdk_message(self, extract_result: List[ExtractMessage]) -> List[EasyInputMessageParam]:
         """构建原生 OpenAI 格式的消息列表"""
         input_message = []
         for msg in extract_result:
@@ -40,15 +41,15 @@ class workflow:
         return input_message
         
     @staticmethod
-    def _merge_consecutive_messages(messages: List[Dict], separator: str = "\n") -> List[Dict]:
+    def _merge_consecutive_messages(messages: List[ExtractMessage], separator: str = "\n") -> List[ExtractMessage]:
         """合并连续相同 role 的消息，保证列表中 role 严格交替出现。"""
         if not messages:
             return []
 
         merged = []
         for msg in messages:
-            if merged and merged[-1]["role"] == msg["role"]:
-                merged[-1]["content"][0]["text"] += separator + msg["content"][0]["text"]
+            if merged and merged[-1].role == msg.role:
+                merged[-1].content[0]["text"] += separator + msg.content[0]["text"]
             else:
                 merged.append(msg)
         
