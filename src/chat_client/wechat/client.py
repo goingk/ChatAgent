@@ -6,7 +6,6 @@ import uiautomation as uia
 from typing import Dict, List
 from uiautomation import Control
 from src.chat_client.base.client import base_client
-from src.chat_client.wechat.history import history_manager
 from src.chat_client.wechat.dedup import ImageDedupManager
 from src.chat_client.config.settings import CONSERVATION_BASE_DIR, MESSAGE_CLASS_MAP
 from openai.types.responses import EasyInputMessageParam
@@ -32,7 +31,6 @@ class WeChat(base_client):
             
             self.image_dedup = ImageDedupManager(base_dir=CONSERVATION_BASE_DIR)
             self.conservation_instance: Dict[str, List[EasyInputMessageParam]] = {}
-            self.history_manager_instance: Dict[str, history_manager] = {}
 
         except Exception as e:
             print(f"未找到组件，错误原因: {e}")
@@ -72,14 +70,6 @@ class WeChat(base_client):
         else:
             self.message = self.UiaAPI.Control(Name="消息")
             self.history_button = self.UiaAPI.Control(Name="聊天记录")
-   
-    def _get_history(self):
-        if self.history_button is None:
-            print("当前未聚焦某一会话，无法获取历史消息。")
-            return
-        self.history_button.Click()
-        self.history_manager_instance[self.obj] = history_manager(f"与“{self.obj}”的聊天记录")
-        print(f"已打开历史消息窗口: 与“{self.obj}”的聊天记录")
     
     def _init_obj(self, obj:str):
         self.obj = obj
