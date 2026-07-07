@@ -34,6 +34,13 @@ extract_agent = Agent(
     output_type=ExtractOutput,
 )
 
+reply_agent = Agent(
+    name="reply_agent",
+    instructions=agent_settings.REPLY_PROMPT,
+    model=model_factory.chat_model,
+    model_settings=agent_settings.reply_settings_body,
+)
+
 def _load_image(image_path: str) -> tuple[str, str]:
     """Return (base64_string, mime_type) for an image file."""
     ext = os.path.splitext(image_path)[1].lower()
@@ -62,8 +69,9 @@ def text_message(text: str, role: Literal["user", "assistant"] = "user") -> TRes
 async def extract_speaking(raw_msg_list:list, image_path: str | None) -> ExtractOutput:
     """Extract speaker content from chat screenshot.
 
-    NOTE: Uses emojis_agent (not extract_agent). This preserves the original
-    behavior from the LangChain version.
+    The UI component cannot expose the sender, so the screenshot is used to
+    classify left-side bubbles as ``user`` and right-side bubbles as
+    ``assistant``.
     """
     if image_path is None:
         print("未找到图片，无法解析")
@@ -71,7 +79,7 @@ async def extract_speaking(raw_msg_list:list, image_path: str | None) -> Extract
 
     try:
         b64, mime = _load_image(image_path)
-        msg = vision_message(f"抽取对方的发\n{raw_msg_list}", b64, mime)
+        msg = vision_message(f"请结合截图识别每条消息的说话方。组件读取到的无角色消息列表：\n{raw_msg_list}", b64, mime)
         result = await Runner.run(extract_agent, [msg])
         # os.remove(image_path)
     except Exception as e:

@@ -4,6 +4,7 @@ import io
 import os
 import cv2
 import win32clipboard
+import pyperclip
 from PIL import Image
 from uiautomation import Control
 from abc import ABC, abstractmethod
@@ -30,6 +31,8 @@ class base_client(ABC):
 
 #------------------------------------- abstract Methods -------------------------------------
     def _show(self):
+        if not self.HWND:
+            raise RuntimeError(f"未找到窗口: {self.window_title}。请先启动并登录微信。")
         win32gui.ShowWindow(self.HWND, 1)
         win32gui.SetWindowPos(self.HWND, -1, 0, 0, 0, 0, 3)
         win32gui.SetWindowPos(self.HWND, -2, 0, 0, 0, 0, 3)
@@ -82,6 +85,16 @@ class base_client(ABC):
 
         except Exception as e:
             print(f"复制失败，错误原因: {e}")
+
+    @staticmethod
+    def copy_text_to_clipboard(text: str) -> bool:
+        """Copy Unicode text safely without interpreting SendKeys metacharacters."""
+        try:
+            pyperclip.copy(text)
+            return True
+        except Exception as exc:
+            print(f"复制文本失败，错误原因: {exc}")
+            return False
 
     @staticmethod
     def remove_solid_background(image_path: str, output_path: str, loc_width: int=0, white_threshold: int=249) -> bool:
