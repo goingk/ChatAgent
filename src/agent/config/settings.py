@@ -18,12 +18,6 @@ with open(os.path.join(PROMPT_DIR, "emojis.md"), "r", encoding="utf-8") as f:
     EMOJIS_PROMPT = f.read()
 with open(os.path.join(PROMPT_DIR, "extract.md"), "r", encoding="utf-8") as f:
     EXTRACT_PROMPT = f.read()
-with open(os.path.join(PROMPT_DIR, "reply.md"), "r", encoding="utf-8") as f:
-    REPLY_PROMPT = f.read()
-with open(os.path.join(PROMPT_DIR, "planner.md"), "r", encoding="utf-8") as f:
-    PLANNER_PROMPT = f.read()
-with open(os.path.join(PROMPT_DIR, "image_reply.md"), "r", encoding="utf-8") as f:
-    IMAGE_REPLY_PROMPT = f.read()
 
 extra_body_path = os.path.join(os.path.dirname(__file__), "extra_body.json")
 with open(extra_body_path, "r", encoding="utf-8") as f:

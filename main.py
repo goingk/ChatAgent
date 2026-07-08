@@ -4,7 +4,11 @@ import asyncio
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="微信自动回复")
-    parser.add_argument("contact", help="要监听的微信联系人或群聊名称")
+    parser.add_argument("contact", help="要监听的一对一微信联系人名称")
+    parser.add_argument(
+        "--conversation-config",
+        help="双方画像与关系配置文件（优先于 CHAT_AGENT_CONFIG）",
+    )
     parser.add_argument("--interval", type=float, default=3.0, help="轮询秒数（默认 3）")
     parser.add_argument(
         "--reply-existing",
@@ -19,7 +23,7 @@ async def async_main() -> None:
     args = build_parser().parse_args()
     from src import Workflow
 
-    app = Workflow()
+    app = Workflow(conversation_config_path=args.conversation_config)
     await app.auto_reply(
         args.contact,
         interval=args.interval,

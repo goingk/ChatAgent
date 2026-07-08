@@ -15,10 +15,17 @@ from src.agent import (
     reply_executor,
 )
 from src.agent.factory import ExtractMessage
+from src.agent.config import settings as agent_settings
 from src.auto_reply import AutoReplyCoordinator
 from src.chat_client.config.settings import CONSERVATION_BASE_DIR
 from src.chat_client.wechat.client import WeChat
+from src.conversation_config import (
+    ConversationConfigProvider,
+    ConversationContext,
+    resolve_conversation_config_path,
+)
 from src.image_catalog import ImageCatalog
+from src.prompt_loader import PromptBundle, PromptBundleProvider
 from src.reply_types import ReplyTurnResult
 
 
@@ -27,7 +34,14 @@ class Workflow:
         self,
         wechat: WeChat | None = None,
         image_catalog: ImageCatalog | None = None,
+        conversation_config_path: str | Path | None = None,
+        conversation_config_provider: ConversationConfigProvider | None = None,
+        prompt_bundle_provider: PromptBundleProvider | None = None,
     ) -> None:
+        if conversation_config_path is not None and conversation_config_provider is not None:
+            raise ValueError(
+                "conversation_config_path 与 conversation_config_provider 不能同时传入"
+            )
         self.wechat = wechat or WeChat("微信")
         # Keep the attributes exposed by the original workflow class.
         self.model_factory = model_factory
@@ -35,7 +49,21 @@ class Workflow:
         self.extract_agent = extract_agent
         self.reply_executor = reply_executor
         self.image_catalog = image_catalog or ImageCatalog(CONSERVATION_BASE_DIR)
+        config_path = resolve_conversation_config_path(conversation_config_path)
+        self.conversation_config_provider = (
+            conversation_config_provider or ConversationConfigProvider(config_path)
+        )
+        self.prompt_bundle_provider = prompt_bundle_provider or PromptBundleProvider(
+            agent_settings.PROMPT_DIR
+        )
         self.auto_reply_coordinator: AutoReplyCoordinator | None = None
+
+    def _resolve_reply_snapshot(
+        self, obj: str
+    ) -> tuple[ConversationContext, PromptBundle]:
+        conversation = self.conversation_config_provider.resolve(obj)
+        prompts = self.prompt_bundle_provider.load(conversation.relationship.kind)
+        return conversation, prompts
 
     async def _read_conversation(
         self, obj: str, raw_messages: Sequence[str] | None = None
@@ -79,11 +107,14 @@ class Workflow:
     async def _execute_reply_turn(
         self, obj: str, messages: Sequence[EasyInputMessageParam]
     ) -> ReplyTurnResult:
+        conversation, prompts = self._resolve_reply_snapshot(obj)
         return await self.reply_executor.execute(
             contact=obj,
             wechat=self.wechat,
             image_catalog=self.image_catalog,
             messages=messages,
+            conversation=conversation,
+            prompts=prompts,
         )
 
     async def _enrich_incoming_images(
@@ -145,6 +176,9 @@ class Workflow:
         Sender roles are inferred from one initial message-area screenshot.
         Later component deltas are user turns; sent replies are assistant turns.
         """
+        # Validate identity and relationship prompts before scanning media or
+        # beginning to listen. Every actual reply resolves a fresh snapshot.
+        self._resolve_reply_snapshot(obj)
         print("正在扫描全局图片库并补全缺失说明...")
         completed, failed = await self.image_catalog.backfill(emojis2text)
         print(f"图片库准备完成：新增说明 {completed} 张，失败 {failed} 张。")

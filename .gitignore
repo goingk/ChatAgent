@@ -6,6 +6,7 @@ dist/
 wheels/
 *.egg-info
 conservation/
+config/conversations.json
 
 # Virtual environments
 .venv

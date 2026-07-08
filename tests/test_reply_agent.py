@@ -9,11 +9,19 @@ os.environ.setdefault("QWEN_API_KEY", "test")
 os.environ.setdefault("QWEN_BASE_URL", "https://example.invalid/v1")
 
 from agents.model_settings import ModelSettings
+from agents.run_context import RunContextWrapper
 from agents.tool_context import ToolContext
+from pydantic import ValidationError
 
 from src.agent.reply import ReplyAgentExecutor, send_image, send_text, skip_reply
+from src.conversation_config import (
+    ConversationContext,
+    ProfileConfig,
+    RelationshipConfig,
+)
 from src.image_catalog import ImageCatalog
-from src.reply_types import ReplyRunContext, SentAction
+from src.prompt_loader import PromptBundle
+from src.reply_types import ReplyRunContext, SentAction, TextReplyTask
 
 
 class FakeWeChat:
@@ -45,6 +53,35 @@ def tool_context(runtime, name, arguments):
     ), payload
 
 
+def conversation(contact="联系人"):
+    return ConversationContext(
+        contact=contact,
+        self_profile=ProfileConfig(name="本人", attributes={"style": "简洁"}),
+        counterpart_profile=ProfileConfig(name="对方"),
+        relationship=RelationshipConfig(kind="couple", label="情侣"),
+    )
+
+
+def prompts():
+    return PromptBundle(
+        relationship_kind="couple",
+        planner="plan",
+        reply="text",
+        image_reply="image",
+    )
+
+
+def reply_runtime(wechat, catalog, messages=None):
+    return ReplyRunContext(
+        contact="联系人",
+        wechat=wechat,
+        image_catalog=catalog,
+        messages=list(messages or []),
+        conversation=conversation(),
+        prompts=prompts(),
+    )
+
+
 class ReplyToolTests(unittest.IsolatedAsyncioTestCase):
     async def test_text_and_image_tools_record_ordered_actions(self):
         with tempfile.TemporaryDirectory() as temp_dir:
@@ -59,7 +96,7 @@ class ReplyToolTests(unittest.IsolatedAsyncioTestCase):
             await catalog.describe_image(image_path, describe)
             image_id = catalog.list_page(1)["items"][0]["image_id"]
             wechat = FakeWeChat()
-            runtime = ReplyRunContext("联系人", wechat, catalog, [])
+            runtime = reply_runtime(wechat, catalog)
 
             ctx, payload = tool_context(runtime, "send_text", {"text": "先看这个"})
             self.assertEqual(await send_text.on_invoke_tool(ctx, payload), "文字已发送")
@@ -75,9 +112,7 @@ class ReplyToolTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_skip_is_terminal_and_cannot_follow_a_send(self):
         with tempfile.TemporaryDirectory() as temp_dir:
-            runtime = ReplyRunContext(
-                "联系人", FakeWeChat(), ImageCatalog(temp_dir), []
-            )
+            runtime = reply_runtime(FakeWeChat(), ImageCatalog(temp_dir))
             ctx, payload = tool_context(runtime, "skip_reply", {"reason": "对话收尾"})
             self.assertEqual(
                 await skip_reply.on_invoke_tool(ctx, payload), "本轮已明确跳过"
@@ -91,9 +126,7 @@ class ReplyToolTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_ledger_limits_successful_actions_to_four(self):
         with tempfile.TemporaryDirectory() as temp_dir:
-            runtime = ReplyRunContext(
-                "联系人", FakeWeChat(), ImageCatalog(temp_dir), []
-            )
+            runtime = reply_runtime(FakeWeChat(), ImageCatalog(temp_dir))
             for index in range(4):
                 ctx, payload = tool_context(
                     runtime, "send_text", {"text": f"message-{index}"}
@@ -112,9 +145,6 @@ class ReplyExecutorTests(unittest.IsolatedAsyncioTestCase):
         return ReplyAgentExecutor(
             model="test-model",
             base_settings=ModelSettings(),
-            planner_prompt="plan",
-            text_prompt="text",
-            image_prompt="image",
         )
 
     async def test_graph_exposes_expected_tools_and_disables_parallel_calls(self):
@@ -129,6 +159,51 @@ class ReplyExecutorTests(unittest.IsolatedAsyncioTestCase):
             [tool.name for tool in executor.image_agent.tools],
             ["list_images", "send_image"],
         )
+        text_schema = executor.planner_agent.tools[0].params_json_schema
+        image_schema = executor.planner_agent.tools[1].params_json_schema
+        self.assertFalse(text_schema["additionalProperties"])
+        self.assertEqual(
+            text_schema["required"],
+            ["objective", "tone", "sequence", "must_cover", "must_avoid"],
+        )
+        self.assertFalse(image_schema["additionalProperties"])
+        self.assertEqual(
+            image_schema["required"],
+            [
+                "objective",
+                "emotion",
+                "sequence",
+                "selection_hints",
+                "must_avoid",
+            ],
+        )
+
+    def test_structured_text_task_rejects_missing_and_extra_fields(self):
+        valid = {
+            "objective": "回应问题",
+            "tone": "自然",
+            "sequence": "standalone",
+            "must_cover": [],
+            "must_avoid": [],
+        }
+        self.assertEqual(TextReplyTask.model_validate(valid).objective, "回应问题")
+        with self.assertRaises(ValidationError):
+            TextReplyTask.model_validate({key: value for key, value in valid.items() if key != "tone"})
+        with self.assertRaises(ValidationError):
+            TextReplyTask.model_validate({**valid, "identity": "伪造身份"})
+
+    def test_specialist_instructions_include_prior_actions_and_frozen_identity(self):
+        executor = self.make_executor()
+        with tempfile.TemporaryDirectory() as temp_dir:
+            runtime = reply_runtime(FakeWeChat(), ImageCatalog(temp_dir))
+            runtime.ledger.record(SentAction("text", "前一条", "前一条"))
+            wrapper = RunContextWrapper(context=runtime)
+            instructions = executor.text_agent.instructions(
+                wrapper, executor.text_agent
+            )
+        self.assertIn('"self_profile"', instructions)
+        self.assertIn("couple", instructions)
+        self.assertIn("1. text: 前一条", instructions)
 
     async def test_partial_actions_are_returned_when_runner_fails(self):
         executor = self.make_executor()
@@ -145,6 +220,8 @@ class ReplyExecutorTests(unittest.IsolatedAsyncioTestCase):
                     wechat=FakeWeChat(),
                     image_catalog=ImageCatalog(temp_dir),
                     messages=[],
+                    conversation=conversation(),
+                    prompts=prompts(),
                 )
         self.assertEqual(result.actions[0].history_text, "已发送")
         self.assertEqual(result.partial_error, "后续执行失败")
@@ -159,6 +236,8 @@ class ReplyExecutorTests(unittest.IsolatedAsyncioTestCase):
                         wechat=FakeWeChat(),
                         image_catalog=ImageCatalog(temp_dir),
                         messages=[],
+                        conversation=conversation(),
+                        prompts=prompts(),
                     )
 
 

@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "self_profile": {
+    "name": "你的名字",
+    "attributes": {
+      "personality": "你的表达风格",
+      "interests": ["兴趣一", "兴趣二"],
+      "occupation": "你的职业"
+    }
+  },
+  "contacts": {
+    "微信联系人精确名称": {
+      "counterpart_profile": {
+        "name": "对方名字",
+        "attributes": {
+          "personality": "对方的性格和沟通偏好",
+          "interests": ["兴趣一", "兴趣二"]
+        }
+      },
+      "relationship": {
+        "kind": "couple",
+        "label": "你们当前关系的自然语言描述",
+        "attributes": {
+          "notes": "只填写确实知道、且会影响沟通方式的信息"
+        }
+      }
+    }
+  }
+}

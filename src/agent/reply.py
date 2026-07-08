@@ -10,7 +10,15 @@ from typing import Any
 from agents import Agent, RunContextWrapper, Runner, function_tool
 from agents.model_settings import ModelSettings
 
-from src.reply_types import ReplyRunContext, ReplyTurnResult, SentAction
+from src.conversation_config import ConversationContext
+from src.prompt_loader import PromptBundle
+from src.reply_types import (
+    ImageReplyTask,
+    ReplyRunContext,
+    ReplyTurnResult,
+    SentAction,
+    TextReplyTask,
+)
 
 
 def _field(value: Any, name: str, default: Any = None) -> Any:
@@ -38,6 +46,31 @@ def _conversation_text(messages: Sequence[Any]) -> str:
         role = str(_field(message, "role", "unknown"))
         lines.append(f"{role}: {_message_text(message)}")
     return "\n".join(lines)
+
+
+def _identity_text(context: ReplyRunContext) -> str:
+    return json.dumps(
+        context.conversation.prompt_payload(), ensure_ascii=False, indent=2
+    )
+
+
+def _completed_actions_text(context: ReplyRunContext) -> str:
+    if not context.ledger.actions:
+        return "（尚未执行发送动作）"
+    lines = []
+    for index, action in enumerate(context.ledger.actions, start=1):
+        lines.append(f"{index}. {action.kind}: {action.history_text}")
+    return "\n".join(lines)
+
+
+def _runtime_sections(context: ReplyRunContext, *, include_history: bool) -> str:
+    sections = [
+        "# 本轮双方画像与关系配置\n" + _identity_text(context),
+        "# 本轮已完成发送动作\n" + _completed_actions_text(context),
+    ]
+    if include_history:
+        sections.append("# 本轮完整聊天上下文\n" + _conversation_text(context.messages))
+    return "\n\n".join(sections)
 
 
 @function_tool
@@ -113,9 +146,6 @@ class ReplyAgentExecutor:
         *,
         model: Any,
         base_settings: ModelSettings,
-        planner_prompt: str,
-        text_prompt: str,
-        image_prompt: str,
     ) -> None:
         text_settings = dataclasses.replace(
             base_settings, tool_choice="required", parallel_tool_calls=False
@@ -130,19 +160,22 @@ class ReplyAgentExecutor:
         def text_instructions(
             ctx: RunContextWrapper[ReplyRunContext], _agent: Agent[Any]
         ) -> str:
-            return (
-                text_prompt
-                + "\n\n# 本轮完整聊天上下文\n"
-                + _conversation_text(ctx.context.messages)
+            return ctx.context.prompts.reply + "\n\n" + _runtime_sections(
+                ctx.context, include_history=True
             )
 
         def image_instructions(
             ctx: RunContextWrapper[ReplyRunContext], _agent: Agent[Any]
         ) -> str:
-            return (
-                image_prompt
-                + "\n\n# 本轮完整聊天上下文\n"
-                + _conversation_text(ctx.context.messages)
+            return ctx.context.prompts.image_reply + "\n\n" + _runtime_sections(
+                ctx.context, include_history=True
+            )
+
+        def planner_instructions(
+            ctx: RunContextWrapper[ReplyRunContext], _agent: Agent[Any]
+        ) -> str:
+            return ctx.context.prompts.planner + "\n\n" + _runtime_sections(
+                ctx.context, include_history=False
             )
 
         self.text_agent = Agent[ReplyRunContext](
@@ -167,15 +200,17 @@ class ReplyAgentExecutor:
             tool_name="text_reply",
             tool_description="生成并发送一条自然的微信文字回复",
             max_turns=2,
+            parameters=TextReplyTask,
         )
         image_agent_tool = self.image_agent.as_tool(
             tool_name="image_reply",
             tool_description="浏览全局图库并发送一张合适的图片",
             max_turns=8,
+            parameters=ImageReplyTask,
         )
         self.planner_agent = Agent[ReplyRunContext](
             name="planner_agent",
-            instructions=planner_prompt,
+            instructions=planner_instructions,
             model=model,
             model_settings=planner_settings,
             tools=[text_agent_tool, image_agent_tool, skip_reply],
@@ -188,12 +223,16 @@ class ReplyAgentExecutor:
         wechat: Any,
         image_catalog: Any,
         messages: Sequence[Any],
+        conversation: ConversationContext,
+        prompts: PromptBundle,
     ) -> ReplyTurnResult:
         context = ReplyRunContext(
             contact=contact,
             wechat=wechat,
             image_catalog=image_catalog,
             messages=list(messages),
+            conversation=conversation,
+            prompts=prompts,
         )
         try:
             await Runner.run(

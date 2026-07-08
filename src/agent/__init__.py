@@ -38,9 +38,6 @@ extract_agent = Agent(
 reply_executor = ReplyAgentExecutor(
     model=model_factory.chat_model,
     base_settings=agent_settings.reply_settings_body,
-    planner_prompt=agent_settings.PLANNER_PROMPT,
-    text_prompt=agent_settings.REPLY_PROMPT,
-    image_prompt=agent_settings.IMAGE_REPLY_PROMPT,
 )
 text_agent = reply_executor.text_agent
 image_reply_agent = reply_executor.image_agent
