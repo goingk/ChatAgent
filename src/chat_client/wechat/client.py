@@ -155,14 +155,19 @@ class WeChat(base_client):
                 if message_class != "other":
                     content = c.Name.strip().split("\n引用")[0]
                     if message_class == "vision":
-                        content = self._save_image(c) if capture_media else (content or "[图片]")
+                        content = (
+                            self._save_image(c) or "[图片]"
+                            if capture_media
+                            else "[图片]"
+                        )
                     message_list_raw.append(content) if content else None
         return message_list_raw
 
     def send_image(self, obj: str, image_path: str) -> bool:
         self._init_obj(obj)
-        if os.path.exists(image_path):   
-            self.copy_image_to_clipboard(image_path)
+        if os.path.exists(image_path):
+            if not self.copy_image_to_clipboard(image_path):
+                return False
             self._find_window()
             if not self._focus_input_field():
                 return False

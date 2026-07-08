@@ -1,30 +1,40 @@
 from __future__ import annotations
 
 import asyncio
+from pathlib import Path
 from typing import List, Sequence
 
-from agents import Runner
 from openai.types.responses import EasyInputMessageParam, ResponseInputTextParam
 
 from src.agent import (
     emojis_agent,
+    emojis2text,
     extract_agent,
     extract_speaking,
     model_factory,
-    reply_agent,
+    reply_executor,
 )
 from src.agent.factory import ExtractMessage
 from src.auto_reply import AutoReplyCoordinator
+from src.chat_client.config.settings import CONSERVATION_BASE_DIR
 from src.chat_client.wechat.client import WeChat
+from src.image_catalog import ImageCatalog
+from src.reply_types import ReplyTurnResult
 
 
 class Workflow:
-    def __init__(self, wechat: WeChat | None = None) -> None:
+    def __init__(
+        self,
+        wechat: WeChat | None = None,
+        image_catalog: ImageCatalog | None = None,
+    ) -> None:
         self.wechat = wechat or WeChat("微信")
         # Keep the attributes exposed by the original workflow class.
         self.model_factory = model_factory
         self.image_agent = emojis_agent
         self.extract_agent = extract_agent
+        self.reply_executor = reply_executor
+        self.image_catalog = image_catalog or ImageCatalog(CONSERVATION_BASE_DIR)
         self.auto_reply_coordinator: AutoReplyCoordinator | None = None
 
     async def _read_conversation(
@@ -66,9 +76,61 @@ class Workflow:
         """Backward-compatible alias for the original misspelled method."""
         await self.update_conversation(obj, updata_message)
 
-    async def _generate_reply(self, messages: Sequence[EasyInputMessageParam]) -> str:
-        result = await Runner.run(reply_agent, list(messages))
-        return str(result.final_output or "")
+    async def _execute_reply_turn(
+        self, obj: str, messages: Sequence[EasyInputMessageParam]
+    ) -> ReplyTurnResult:
+        return await self.reply_executor.execute(
+            contact=obj,
+            wechat=self.wechat,
+            image_catalog=self.image_catalog,
+            messages=messages,
+        )
+
+    async def _enrich_incoming_images(
+        self, obj: str, incoming: Sequence[str]
+    ) -> Sequence[str]:
+        """Capture and describe only image bubbles in the current delta."""
+        if "[图片]" not in incoming:
+            return list(incoming)
+
+        rich_messages = self.wechat.get_message_list(obj, capture_media=True)
+        if len(rich_messages) < len(incoming):
+            return [
+                "[图片：暂时无法识别]" if item == "[图片]" else item
+                for item in incoming
+            ]
+
+        rich_tail = rich_messages[-len(incoming) :]
+        enriched: list[str] = []
+        conversation_dir = Path(self.image_catalog.base_dir) / self.wechat.obj_pinyin
+        descriptions: dict[str, str | None] = {}
+        # A media-rich read captures every visible image bubble. Register all
+        # saved files now so saving and semantic indexing stay one pipeline;
+        # already-described hashes return without another model call.
+        for rich in rich_messages:
+            image_path = conversation_dir / rich
+            if rich == "[图片]" or not image_path.is_file():
+                continue
+            try:
+                descriptions[rich] = await self.image_catalog.describe_image(
+                    image_path, emojis2text
+                )
+            except Exception as exc:
+                print(f"新图片说明生成失败 {image_path}: {exc}")
+                descriptions[rich] = None
+
+        for lightweight, rich in zip(incoming, rich_tail):
+            if lightweight != "[图片]":
+                enriched.append(lightweight)
+                continue
+            if not rich or rich == "[图片]":
+                enriched.append("[图片：暂时无法识别]")
+                continue
+            description = descriptions.get(rich)
+            enriched.append(
+                f"[图片：{description}]" if description else "[图片：暂时无法识别]"
+            )
+        return enriched
 
     async def auto_reply(
         self,
@@ -83,14 +145,18 @@ class Workflow:
         Sender roles are inferred from one initial message-area screenshot.
         Later component deltas are user turns; sent replies are assistant turns.
         """
+        print("正在扫描全局图片库并补全缺失说明...")
+        completed, failed = await self.image_catalog.backfill(emojis2text)
+        print(f"图片库准备完成：新增说明 {completed} 张，失败 {failed} 张。")
+
         coordinator = AutoReplyCoordinator(
             # Polling reads component text/placeholders only. The expensive
             # message-area screenshot and visual model are used by this
             # initializer exactly once.
             read_raw=lambda: self.wechat.get_message_list(obj, capture_media=False),
             read_initial_messages=lambda raw: self._read_conversation(obj, raw),
-            generate_reply=self._generate_reply,
-            send_reply=lambda text: self.wechat.send_text(obj, text),
+            enrich_incoming=lambda incoming: self._enrich_incoming_images(obj, incoming),
+            execute_turn=lambda messages: self._execute_reply_turn(obj, messages),
         )
         self.auto_reply_coordinator = coordinator
         sent = await coordinator.initialize(reply_existing=reply_existing)
@@ -101,7 +167,9 @@ class Workflow:
                 "自动回复将继续监听后续新消息。"
             )
         if sent:
-            print(f"已自动回复 '{obj}': {sent}")
+            print(f"自动回复 '{obj}'：{sent.summary}")
+            if sent.partial_error:
+                print(f"本轮只完成了部分动作: {sent.partial_error}")
         if once:
             return
 
@@ -110,9 +178,11 @@ class Workflow:
         def report_error(exc: Exception) -> None:
             print(f"自动回复本轮失败，将继续重试: {exc}")
 
-        def report_reply(text: str) -> None:
+        def report_reply(result: ReplyTurnResult) -> None:
             self.wechat.conservation_instance[obj] = list(coordinator.messages)
-            print(f"已自动回复 '{obj}': {text}")
+            print(f"自动回复 '{obj}'：{result.summary}")
+            if result.partial_error:
+                print(f"本轮只完成了部分动作: {result.partial_error}")
 
         await coordinator.run_forever(
             interval=interval,

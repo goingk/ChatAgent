@@ -77,6 +77,39 @@ class WeChatSendTests(unittest.TestCase):
         self.assertFalse(client.send_text("联系人", "回复内容"))
         send_keys.assert_not_called()
 
+    @patch("src.chat_client.wechat.client.uia.SendKeys")
+    def test_send_image_stops_when_clipboard_copy_fails(self, send_keys):
+        client = object.__new__(WeChat)
+        client._init_obj = MagicMock()
+        client.copy_image_to_clipboard = MagicMock(return_value=False)
+        client._find_window = MagicMock()
+        client._focus_input_field = MagicMock(return_value=True)
+
+        with tempfile.NamedTemporaryFile(suffix=".png") as image_file:
+            self.assertFalse(client.send_image("联系人", image_file.name))
+        client._find_window.assert_not_called()
+        send_keys.assert_not_called()
+
+    @patch("src.chat_client.wechat.client.uia.SendKeys")
+    def test_send_image_focuses_input_before_paste(self, send_keys):
+        client = object.__new__(WeChat)
+        calls = []
+        client._init_obj = MagicMock(side_effect=lambda _obj: calls.append("init"))
+        client.copy_image_to_clipboard = MagicMock(
+            side_effect=lambda _path: calls.append("copy") or True
+        )
+        client._find_window = MagicMock(side_effect=lambda: calls.append("find"))
+        client._focus_input_field = MagicMock(
+            side_effect=lambda: calls.append("focus") or True
+        )
+        send_keys.side_effect = lambda keys, **_kwargs: calls.append(keys)
+
+        with tempfile.NamedTemporaryFile(suffix=".png") as image_file:
+            self.assertTrue(client.send_image("联系人", image_file.name))
+        self.assertEqual(
+            calls, ["init", "copy", "find", "focus", "{Ctrl}v", "{Enter}"]
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

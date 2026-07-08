@@ -60,7 +60,7 @@ class base_client(ABC):
         return self._search_control(core_container, deep_search)
 
     @staticmethod
-    def copy_image_to_clipboard(image_path):
+    def copy_image_to_clipboard(image_path) -> bool:
         """将指定路径的图片复制到系统剪贴板中 (支持 PNG, JPG 等)"""
         try:
             image = Image.open(image_path)
@@ -82,9 +82,11 @@ class base_client(ABC):
                 print("图片已成功复制到剪贴板！")
             finally:
                 win32clipboard.CloseClipboard()
+            return True
 
         except Exception as e:
             print(f"复制失败，错误原因: {e}")
+            return False
 
     @staticmethod
     def copy_text_to_clipboard(text: str) -> bool:

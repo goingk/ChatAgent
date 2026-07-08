@@ -7,6 +7,7 @@ from openai.types.responses import EasyInputMessageParam, ResponseInputTextParam
 
 from src.agent.factory import ModelFactory, ExtractOutput, ExtractMessage
 from src.agent.config import settings as agent_settings
+from src.agent.reply import ReplyAgentExecutor
 
 
 MIME_MAP = {
@@ -34,12 +35,18 @@ extract_agent = Agent(
     output_type=ExtractOutput,
 )
 
-reply_agent = Agent(
-    name="reply_agent",
-    instructions=agent_settings.REPLY_PROMPT,
+reply_executor = ReplyAgentExecutor(
     model=model_factory.chat_model,
-    model_settings=agent_settings.reply_settings_body,
+    base_settings=agent_settings.reply_settings_body,
+    planner_prompt=agent_settings.PLANNER_PROMPT,
+    text_prompt=agent_settings.REPLY_PROMPT,
+    image_prompt=agent_settings.IMAGE_REPLY_PROMPT,
 )
+text_agent = reply_executor.text_agent
+image_reply_agent = reply_executor.image_agent
+planner_agent = reply_executor.planner_agent
+# Backward-compatible public name for callers that imported reply_agent.
+reply_agent = text_agent
 
 def _load_image(image_path: str) -> tuple[str, str]:
     """Return (base64_string, mime_type) for an image file."""
