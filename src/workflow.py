@@ -25,8 +25,11 @@ from src.conversation_config import (
     resolve_conversation_config_path,
 )
 from src.image_catalog import ImageCatalog
+from src.logging_config import get_logger
 from src.prompt_loader import PromptBundle, PromptBundleProvider
 from src.reply_types import ReplyTurnResult
+
+logger = get_logger(__name__)
 
 
 class Workflow:
@@ -76,7 +79,7 @@ class Workflow:
             if extract_result is not None and extract_result.items:
                 break
             if attempt == 0:
-                print("初始化视觉识别未返回对话，0.5 秒后重试一次...")
+                logger.info("初始化视觉识别未返回对话，0.5 秒后重试一次...")
                 await asyncio.sleep(0.5)
 
         if extract_result is None or not extract_result.items:
@@ -88,7 +91,7 @@ class Workflow:
 
     async def init_conservation(self, obj: str) -> None:
         """Initialize visible conversation history (kept for API compatibility)."""
-        print(f"当前会话 '{obj}' 正在初始化...")
+        logger.info(f"当前会话 '{obj}' 正在初始化...")
         await self._read_conversation(obj)
 
     async def update_conversation(
@@ -147,7 +150,7 @@ class Workflow:
                     image_path, emojis2text
                 )
             except Exception as exc:
-                print(f"新图片说明生成失败 {image_path}: {exc}")
+                logger.error(f"新图片说明生成失败 {image_path}: {exc}")
                 descriptions[rich] = None
 
         for lightweight, rich in zip(incoming, rich_tail):
@@ -179,9 +182,9 @@ class Workflow:
         # Validate identity and relationship prompts before scanning media or
         # beginning to listen. Every actual reply resolves a fresh snapshot.
         self._resolve_reply_snapshot(obj)
-        print("正在扫描全局图片库并补全缺失说明...")
+        logger.info("正在扫描全局图片库并补全缺失说明...")
         completed, failed = await self.image_catalog.backfill(emojis2text)
-        print(f"图片库准备完成：新增说明 {completed} 张，失败 {failed} 张。")
+        logger.info(f"图片库准备完成：新增说明 {completed} 张，失败 {failed} 张。")
 
         coordinator = AutoReplyCoordinator(
             # Polling reads component text/placeholders only. The expensive
@@ -196,27 +199,27 @@ class Workflow:
         sent = await coordinator.initialize(reply_existing=reply_existing)
         self.wechat.conservation_instance[obj] = list(coordinator.messages)
         if coordinator.initialization_degraded:
-            print(
+            logger.warning(
                 "警告：初始化视觉识别失败，已用说话人未知的组件历史建立基线；"
                 "自动回复将继续监听后续新消息。"
             )
         if sent:
-            print(f"自动回复 '{obj}'：{sent.summary}")
+            logger.info(f"自动回复 '{obj}'：{sent.summary}")
             if sent.partial_error:
-                print(f"本轮只完成了部分动作: {sent.partial_error}")
+                logger.warning(f"本轮只完成了部分动作: {sent.partial_error}")
         if once:
             return
 
-        print(f"正在监听 '{obj}'，轮询间隔 {interval:g} 秒。按 Ctrl+C 停止。")
+        logger.info(f"正在监听 '{obj}'，轮询间隔 {interval:g} 秒。按 Ctrl+C 停止。")
 
         def report_error(exc: Exception) -> None:
-            print(f"自动回复本轮失败，将继续重试: {exc}")
+            logger.error(f"自动回复本轮失败，将继续重试: {exc}")
 
         def report_reply(result: ReplyTurnResult) -> None:
             self.wechat.conservation_instance[obj] = list(coordinator.messages)
-            print(f"自动回复 '{obj}'：{result.summary}")
+            logger.info(f"自动回复 '{obj}'：{result.summary}")
             if result.partial_error:
-                print(f"本轮只完成了部分动作: {result.partial_error}")
+                logger.warning(f"本轮只完成了部分动作: {result.partial_error}")
 
         await coordinator.run_forever(
             interval=interval,

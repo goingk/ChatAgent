@@ -8,6 +8,9 @@ from openai.types.responses import EasyInputMessageParam, ResponseInputTextParam
 from src.agent.factory import ModelFactory, ExtractOutput, ExtractMessage
 from src.agent.config import settings as agent_settings
 from src.agent.reply import ReplyAgentExecutor
+from src.logging_config import get_logger
+
+logger = get_logger(__name__)
 
 
 MIME_MAP = {
@@ -78,7 +81,7 @@ async def extract_speaking(raw_msg_list:list, image_path: str | None) -> Extract
     ``assistant``.
     """
     if image_path is None:
-        print("未找到图片，无法解析")
+        logger.warning("未找到图片，无法解析")
         return ExtractOutput(items=[])
 
     try:
@@ -87,14 +90,14 @@ async def extract_speaking(raw_msg_list:list, image_path: str | None) -> Extract
         result = await Runner.run(extract_agent, [msg])
         # os.remove(image_path)
     except Exception as e:
-        print(f"处理图片时出错: {e}")
+        logger.error(f"处理图片时出错: {e}")
         return ExtractOutput(items=[])
     return result.final_output
 
 async def emojis2text(image_path: str | None = None) -> str:
     """Interpret an emoji/sticker image and return its meaning as text."""
     if image_path is None:
-        print("未找到图片，无法解析")
+        logger.warning("未找到图片，无法解析")
         return ""
 
     try:
@@ -102,6 +105,6 @@ async def emojis2text(image_path: str | None = None) -> str:
         msg = vision_message("分析这个表情包", b64, mime)
         result = await Runner.run(emojis_agent, [msg])
     except Exception as e:
-        print(f"处理图片时出错: {e}")
+        logger.error(f"处理图片时出错: {e}")
         return ""
     return result.final_output

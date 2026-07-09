@@ -10,6 +10,10 @@ from uiautomation import Control
 from abc import ABC, abstractmethod
 from pypinyin import lazy_pinyin
 
+from src.logging_config import get_logger
+
+logger = get_logger(__name__)
+
 
 class base_client(ABC):
     def __init__(self, window_title: str):
@@ -79,13 +83,13 @@ class base_client(ABC):
             try:
                 win32clipboard.EmptyClipboard()
                 win32clipboard.SetClipboardData(win32clipboard.CF_DIB, data)
-                print("图片已成功复制到剪贴板！")
+                logger.info("图片已成功复制到剪贴板！")
             finally:
                 win32clipboard.CloseClipboard()
             return True
 
         except Exception as e:
-            print(f"复制失败，错误原因: {e}")
+            logger.error(f"复制失败，错误原因: {e}")
             return False
 
     @staticmethod
@@ -95,14 +99,14 @@ class base_client(ABC):
             pyperclip.copy(text)
             return True
         except Exception as exc:
-            print(f"复制文本失败，错误原因: {exc}")
+            logger.error(f"复制文本失败，错误原因: {exc}")
             return False
 
     @staticmethod
     def remove_solid_background(image_path: str, output_path: str, loc_width: int=0, white_threshold: int=249) -> bool:
         img = cv2.imread(image_path)
         if img is None:
-            print("图片读取失败，请检查路径。")
+            logger.error("图片读取失败，请检查路径。")
             return False
         gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
         _, thresh = cv2.threshold(gray, white_threshold, 255, cv2.THRESH_BINARY_INV)
@@ -113,15 +117,15 @@ class base_client(ABC):
             largest_contour = max(contours, key=cv2.contourArea)
             x, y, w, h = cv2.boundingRect(largest_contour)
             if loc_width > 0 and w >= loc_width:
-                print(f"裁剪后宽度({w})未小于原始宽度({loc_width})，丢弃图片{image_path}。")
+                logger.info(f"裁剪后宽度({w})未小于原始宽度({loc_width})，丢弃图片{image_path}。")
                 os.remove(image_path)
                 return False
             cropped_img = img[y:y+h, x:x+w]
             cv2.imwrite(output_path, cropped_img)
-            print(f"成功切除头像与底色！核心区域大小: {w}x{h}，已保存至: {output_path}")
+            logger.info(f"成功切除头像与底色！核心区域大小: {w}x{h}，已保存至: {output_path}")
             return True
         else:
-            print("未能在图中识别出任何独立区块。")
+            logger.warning("未能在图中识别出任何独立区块。")
             return False
 
     @staticmethod
@@ -141,7 +145,7 @@ class base_client(ABC):
             img.save(save_path, "PNG")
             return True
         except Exception as e:
-            print(f"截图失败: {e}")
+            logger.error(f"截图失败: {e}")
             return False
         
     @staticmethod

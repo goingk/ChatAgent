@@ -10,6 +10,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from src.logging_config import get_logger
+
+logger = get_logger(__name__)
+
 
 ImageDescriber = Callable[[str], Awaitable[str]]
 IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".gif", ".webp"}
@@ -48,7 +52,7 @@ class ImageCatalog:
                     if isinstance(record, dict)
                 }
         except (OSError, json.JSONDecodeError, TypeError, ValueError) as exc:
-            print(f"图片目录读取失败，将重新扫描: {exc}")
+            logger.warning(f"图片目录读取失败，将重新扫描: {exc}")
             self._images = {}
 
     @staticmethod
@@ -100,7 +104,7 @@ class ImageCatalog:
                     image_id = self._hash(path)
                     relative_path = self._relative(path)
                 except OSError as exc:
-                    print(f"跳过无法读取的图片 {path}: {exc}")
+                    logger.warning(f"跳过无法读取的图片 {path}: {exc}")
                     continue
                 found.setdefault(image_id, []).append(relative_path)
 
@@ -163,7 +167,7 @@ class ImageCatalog:
             try:
                 description = str(await describer(str(path)) or "").strip()
             except Exception as exc:
-                print(f"图片说明生成失败 {path}: {exc}")
+                logger.error(f"图片说明生成失败 {path}: {exc}")
                 description = ""
             if description:
                 record["description"] = description

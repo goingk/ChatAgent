@@ -1,6 +1,10 @@
 import argparse
 import asyncio
 
+from src.logging_config import get_logger, setup_logging
+
+logger = get_logger(__name__)
+
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="微信自动回复")
@@ -20,6 +24,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 async def async_main() -> None:
+    setup_logging()
     args = build_parser().parse_args()
     from src import Workflow
 
@@ -36,7 +41,7 @@ def main() -> None:
     try:
         asyncio.run(async_main())
     except KeyboardInterrupt:
-        print("\n自动回复已停止。")
+        logger.info("自动回复已停止。")
 
 
 if __name__ == "__main__":

@@ -5,6 +5,10 @@ import json
 import hashlib
 from typing import Dict
 
+from src.logging_config import get_logger
+
+logger = get_logger(__name__)
+
 
 class ImageDedupManager:
     """管理聊天图片的 MD5 去重与持久化映射。
@@ -36,7 +40,7 @@ class ImageDedupManager:
 
         if file_hash in hash_map:
             os.remove(filepath)
-            print(f"图片已存在，删除重复文件: {filepath}，返回已记录文件名: {hash_map[file_hash]}")
+            logger.debug(f"图片已存在，删除重复文件: {filepath}，返回已记录文件名: {hash_map[file_hash]}")
             return hash_map[file_hash]
 
         # 新图：使用文件自身的 basename 作为记录名
@@ -70,7 +74,7 @@ class ImageDedupManager:
             with open(hash_file, "r", encoding="utf-8") as f:
                 self._hash_maps[chat_obj] = json.load(f)
         except (json.JSONDecodeError, IOError) as e:
-            print(f"图片哈希映射文件损坏，将重新构建: {e}")
+            logger.warning(f"图片哈希映射文件损坏，将重新构建: {e}")
             self._hash_maps[chat_obj] = {}
 
     def _persist(self, chat_obj: str) -> None:
